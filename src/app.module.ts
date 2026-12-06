@@ -1,0 +1,27 @@
+import { BullModule } from '@nestjs/bullmq';
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigType } from '@nestjs/config';
+import { appConfig } from './config/app.config';
+import { validateEnv } from './config/env.validation';
+import { PrismaModule } from './core/prisma/prisma.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      load: [appConfig],
+      validate: validateEnv,
+    }),
+    BullModule.forRootAsync({
+      inject: [appConfig.KEY],
+      useFactory: (config: ConfigType<typeof appConfig>) => ({
+        connection: {
+          host: config.redis.host,
+          port: config.redis.port,
+        },
+      }),
+    }),
+    PrismaModule,
+  ],
+})
+export class AppModule {}
