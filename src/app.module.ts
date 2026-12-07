@@ -7,6 +7,9 @@ import { IdempotencyModule } from './core/idempotency/idempotency.module';
 import { LedgerModule } from './core/ledger/ledger.module';
 import { OutboxModule } from './core/outbox/outbox.module';
 import { PrismaModule } from './core/prisma/prisma.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UsersModule } from './modules/users/users.module';
+import { WalletsModule } from './modules/wallets/wallets.module';
 
 @Module({
   imports: [
@@ -28,6 +31,9 @@ import { PrismaModule } from './core/prisma/prisma.module';
     LedgerModule,
     IdempotencyModule,
     OutboxModule,
+    AuthModule,
+    UsersModule,
+    WalletsModule,
   ],
 })
 export class AppModule {}
