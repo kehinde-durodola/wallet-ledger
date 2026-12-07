@@ -3,6 +3,9 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigType } from '@nestjs/config';
 import { appConfig } from './config/app.config';
 import { validateEnv } from './config/env.validation';
+import { IdempotencyModule } from './core/idempotency/idempotency.module';
+import { LedgerModule } from './core/ledger/ledger.module';
+import { OutboxModule } from './core/outbox/outbox.module';
 import { PrismaModule } from './core/prisma/prisma.module';
 
 @Module({
@@ -22,6 +25,9 @@ import { PrismaModule } from './core/prisma/prisma.module';
       }),
     }),
     PrismaModule,
+    LedgerModule,
+    IdempotencyModule,
+    OutboxModule,
   ],
 })
 export class AppModule {}
