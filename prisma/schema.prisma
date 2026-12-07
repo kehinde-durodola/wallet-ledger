@@ -1,0 +1,273 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WalletStatus {
+  ACTIVE
+  PND
+  SUSPENDED
+}
+
+enum WalletTier {
+  TIER_1
+  TIER_2
+  TIER_3
+}
+
+enum LedgerAccountType {
+  ASSET
+  LIABILITY
+  EXPENSE
+  REVENUE
+}
+
+enum NormalBalance {
+  DEBIT
+  CREDIT
+}
+
+enum TransactionType {
+  SIGNUP_BONUS
+  INTERNAL_TRANSFER
+  REVERSAL
+  PAYSTACK_FUNDING
+}
+
+enum TransactionStatus {
+  PENDING
+  POSTED
+  FAILED
+  REVERSED
+}
+
+enum EntryDirection {
+  DEBIT
+  CREDIT
+}
+
+enum IdempotencyStatus {
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSED
+  FAILED
+}
+
+enum AuditAction {
+  UPDATE_USER_STATUS
+  UPDATE_WALLET_STATUS
+  CHANGE_WALLET_TIER
+  REVERSE_TRANSACTION
+}
+
+enum AuditTargetType {
+  USER
+  WALLET
+  TRANSACTION
+}
+
+enum FundingProvider {
+  PAYSTACK
+}
+
+enum ExternalFundingStatus {
+  INITIALIZED
+  SUCCESS
+  FAILED
+  ABANDONED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  firstName    String   @map("first_name") @db.VarChar(100)
+  lastName     String   @map("last_name") @db.VarChar(100)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  wallet                Wallet?
+  initiatedTransactions Transaction[]    @relation("InitiatedTransactions")
+  idempotencyKeys       IdempotencyKey[]
+
+  @@map("users")
+}
+
+model Admin {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  fullName     String   @map("full_name") @db.VarChar(150)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  auditLogs AdminAuditLog[]
+
+  @@map("admins")
+}
+
+model LedgerAccount {
+  id            String            @id @default(uuid()) @db.Uuid
+  code          String?           @unique @db.VarChar(64)
+  name          String            @db.VarChar(150)
+  accountType   LedgerAccountType @map("account_type")
+  normalBalance NormalBalance     @map("normal_balance")
+  currency      String            @default("NGN") @db.Char(3)
+  balance       BigInt            @default(0) @db.BigInt
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  wallet        Wallet?
+  ledgerEntries LedgerEntry[]
+
+  @@map("ledger_accounts")
+}
+
+model Wallet {
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @unique @map("user_id") @db.Uuid
+  ledgerAccountId String       @unique @map("ledger_account_id") @db.Uuid
+  accountNumber   String       @unique @map("account_number") @db.Char(10)
+  status          WalletStatus @default(ACTIVE)
+  tier            WalletTier   @default(TIER_1)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  ledgerAccount    LedgerAccount     @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+  externalFundings ExternalFunding[]
+
+  @@map("wallets")
+}
+
+model Transaction {
+  id                  String            @id @default(uuid()) @db.Uuid
+  reference           String            @unique @db.VarChar(64)
+  type                TransactionType
+  status              TransactionStatus
+  amount              BigInt            @db.BigInt
+  fee                 BigInt            @default(0) @db.BigInt
+  currency            String            @default("NGN") @db.Char(3)
+  description         String?           @db.VarChar(255)
+  initiatedByUserId   String?           @map("initiated_by_user_id") @db.Uuid
+  parentTransactionId String?           @unique @map("parent_transaction_id") @db.Uuid
+  idempotencyKeyId    String?           @unique @map("idempotency_key_id") @db.Uuid
+  metadata            Json?             @db.JsonB
+  postedAt            DateTime?         @map("posted_at") @db.Timestamptz
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  initiatedByUser   User?            @relation("InitiatedTransactions", fields: [initiatedByUserId], references: [id], onDelete: Restrict)
+  parentTransaction Transaction?     @relation("TransactionReversal", fields: [parentTransactionId], references: [id], onDelete: Restrict)
+  reversal          Transaction?     @relation("TransactionReversal")
+  idempotencyKey    IdempotencyKey?  @relation(fields: [idempotencyKeyId], references: [id], onDelete: Restrict)
+  ledgerEntries     LedgerEntry[]
+  externalFunding   ExternalFunding?
+
+  @@index([initiatedByUserId, type, status, postedAt])
+  @@index([type, status, createdAt(sort: Desc)])
+  @@map("transactions")
+}
+
+model LedgerEntry {
+  id              String         @id @default(uuid()) @db.Uuid
+  transactionId   String         @map("transaction_id") @db.Uuid
+  ledgerAccountId String         @map("ledger_account_id") @db.Uuid
+  direction       EntryDirection
+  amount          BigInt         @db.BigInt
+  balanceBefore   BigInt         @map("balance_before") @db.BigInt
+  balanceAfter    BigInt         @map("balance_after") @db.BigInt
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  transaction   Transaction   @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  ledgerAccount LedgerAccount @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict)
+
+  @@index([ledgerAccountId, createdAt(sort: Desc)])
+  @@index([transactionId])
+  @@map("ledger_entries")
+}
+
+model IdempotencyKey {
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @map("user_id") @db.Uuid
+  key            String            @db.VarChar(128)
+  requestPath    String            @map("request_path") @db.VarChar(128)
+  requestHash    String            @map("request_hash") @db.Char(64)
+  status         IdempotencyStatus
+  responseStatus Int?              @map("response_status")
+  responseBody   Json?             @map("response_body") @db.JsonB
+  expiresAt      DateTime          @map("expires_at") @db.Timestamptz
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transaction Transaction?
+
+  @@unique([userId, requestPath, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}
+
+model OutboxEvent {
+  id            String       @id @default(uuid()) @db.Uuid
+  aggregateType String       @map("aggregate_type") @db.VarChar(64)
+  aggregateId   String       @map("aggregate_id") @db.Uuid
+  eventType     String       @map("event_type") @db.VarChar(64)
+  payload       Json         @db.JsonB
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  nextRetryAt   DateTime?    @map("next_retry_at") @db.Timestamptz
+  lastError     String?      @map("last_error") @db.Text
+  processedAt   DateTime?    @map("processed_at") @db.Timestamptz
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("outbox_events")
+}
+
+model AdminAuditLog {
+  id         String          @id @default(uuid()) @db.Uuid
+  adminId    String          @map("admin_id") @db.Uuid
+  action     AuditAction
+  targetType AuditTargetType @map("target_type")
+  targetId   String          @map("target_id") @db.Uuid
+  reason     String          @db.Text
+  metadata   Json?           @db.JsonB
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId])
+  @@index([adminId, createdAt(sort: Desc)])
+  @@map("admin_audit_logs")
+}
+
+model ExternalFunding {
+  id                String                @id @default(uuid()) @db.Uuid
+  walletId          String                @map("wallet_id") @db.Uuid
+  provider          FundingProvider       @default(PAYSTACK)
+  providerReference String                @unique @map("provider_reference") @db.VarChar(128)
+  amount            BigInt                @db.BigInt
+  currency          String                @default("NGN") @db.Char(3)
+  status            ExternalFundingStatus @default(INITIALIZED)
+  transactionId     String?               @unique @map("transaction_id") @db.Uuid
+  rawWebhookPayload Json?                 @map("raw_webhook_payload") @db.JsonB
+  settledAt         DateTime?             @map("settled_at") @db.Timestamptz
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+
+  wallet      Wallet       @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+
+  @@map("external_fundings")
+}
