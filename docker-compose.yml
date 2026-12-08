@@ -32,6 +32,37 @@ services:
       timeout: 5s
       retries: 10
 
+  app:
+    profiles: ['full']
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wallet_ledger_app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-3000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-wallet_ledger}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_USER_SECRET: ${JWT_USER_SECRET:-dev-customer-jwt-secret-change-in-production-32chars}
+      JWT_USER_EXPIRES_IN: ${JWT_USER_EXPIRES_IN:-1d}
+      JWT_ADMIN_SECRET: ${JWT_ADMIN_SECRET:-dev-admin-jwt-secret-change-in-production-32chars}
+      JWT_ADMIN_EXPIRES_IN: ${JWT_ADMIN_EXPIRES_IN:-12h}
+      SIGNUP_BONUS_KOBO: ${SIGNUP_BONUS_KOBO:-100000}
+      MAX_SIGNUP_BONUS_BUDGET_KOBO: ${MAX_SIGNUP_BONUS_BUDGET_KOBO:-10000000}
+      TRANSFER_FEE_KOBO: ${TRANSFER_FEE_KOBO:-1000}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@walletledger.local}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-AdminPassword123!}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Platform Administrator}
+    ports:
+      - '${PORT:-3000}:3000'
+
 volumes:
   postgres_data:
   redis_data:
