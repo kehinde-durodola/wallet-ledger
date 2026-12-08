@@ -17,6 +17,7 @@ export class OutboxPoller implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxPoller.name);
   private intervalHandle: NodeJS.Timeout | null = null;
   private isPolling = false;
+  private isShuttingDown = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -31,6 +32,7 @@ export class OutboxPoller implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleDestroy(): void {
+    this.isShuttingDown = true;
     if (this.intervalHandle) {
       clearInterval(this.intervalHandle);
       this.intervalHandle = null;
@@ -38,7 +40,7 @@ export class OutboxPoller implements OnModuleInit, OnModuleDestroy {
   }
 
   async pollBatch(): Promise<void> {
-    if (this.isPolling) {
+    if (this.isPolling || this.isShuttingDown) {
       return;
     }
     this.isPolling = true;
@@ -89,7 +91,12 @@ export class OutboxPoller implements OnModuleInit, OnModuleDestroy {
         );
       }
     } catch (error: unknown) {
-      this.logger.error('Outbox polling batch failed', error instanceof Error ? error.stack : String(error));
+      if (!this.isShuttingDown) {
+        this.logger.error(
+          'Outbox polling batch failed',
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
     } finally {
       this.isPolling = false;
     }
