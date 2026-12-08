@@ -8,6 +8,8 @@ import { LedgerModule } from './core/ledger/ledger.module';
 import { OutboxModule } from './core/outbox/outbox.module';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { TransfersModule } from './modules/transfers/transfers.module';
 import { UsersModule } from './modules/users/users.module';
 import { WalletsModule } from './modules/wallets/wallets.module';
 
@@ -34,6 +36,8 @@ import { WalletsModule } from './modules/wallets/wallets.module';
     AuthModule,
     UsersModule,
     WalletsModule,
+    TransfersModule,
+    AdminModule,
   ],
 })
 export class AppModule {}
